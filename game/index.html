@@ -19,6 +19,8 @@
     <div class="tape"><div id="tape-speed" class="tape-inner"></div><div class="tape-marker"></div></div>
     <div class="row"><span class="label">V/S m/s</span><span class="value" id="hud-vs">0.0</span></div>
     <div class="row"><span class="label">LOAD</span><span class="value" id="hud-g">1.0 G</span></div>
+    <canvas id="attitude" width="92" height="92"></canvas>
+    <div class="label centre">ATTITUDE</div>
   </div>
 
   <div class="panel" id="panel-right">
@@ -27,6 +29,7 @@
     <div class="tape"><div id="tape-alt" class="tape-inner"></div><div class="tape-marker"></div></div>
     <div class="row"><span class="label">AGL m</span><span class="value" id="hud-agl">0</span></div>
     <div class="row"><span class="label">HEADING</span><span class="value" id="hud-hdg">000°</span></div>
+    <div class="row" id="hud-obj-row"><span class="label">OBJECTIVE</span><span class="value"><span id="hud-obj-arrow">▲</span> <span id="hud-obj">—</span></span></div>
   </div>
 
   <div id="compass"><div id="compass-strip"></div><div id="compass-needle"></div></div>
@@ -62,9 +65,9 @@
     <div class="game-title">SUNWING SKIES</div>
     <div class="game-sub">Island bush flying — rings, cargo and greased landings</div>
     <div class="menu-buttons">
-      <button data-mission="rings">① RING RUN<span>Thread 8 sky rings against the clock</span></button>
-      <button data-mission="cargo">② CARGO DROP<span>Deliver the crate to the orange zone</span></button>
-      <button data-mission="landing">③ LANDING CHALLENGE<span>Soft, slow, straight — or go around</span></button>
+      <button data-mission="rings">① RING RUN<span>Thread 8 sky rings against the clock · combos multiply</span><span class="best" id="best-rings"></span></button>
+      <button data-mission="cargo">② CARGO DROP<span>Parachute the crate onto the orange zone — mind the breeze</span><span class="best" id="best-cargo"></span></button>
+      <button data-mission="landing">③ LANDING CHALLENGE<span>Soft, slow, straight — graded S to C, or go around</span><span class="best" id="best-landing"></span></button>
     </div>
     <div class="menu-keys">
       <b>Fly:</b> W/S or ↑/↓ pitch · A/D or ←/→ roll · Q/E rudder · mouse steers when clicked<br>

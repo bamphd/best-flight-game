@@ -8,8 +8,14 @@ export const WORLD = {
   waterLevel: 0,              // sea height in metres
   runway: { x: 0, z: 900, length: 620, width: 46, headingDeg: 0 },
   villageCount: 3,
-  treeCount: 900,
-  buildingCount: 140,
+  treeCount: 1400,
+  buildingCount: 170,
+  // Landmarks: a lighthouse on the NW headland, a harbour on the
+  // east coast, windmills on the south fields.
+  lighthouse: { x: -2050, z: -1750 },
+  harbor: { x: 2380, z: -180 },
+  windmills: [{ x: -620, z: 1980 }, { x: 780, z: 2150 }],
+  wind: { x: 2.6, z: -1.4 },  // steady breeze, m/s — drifts the cargo crate
 };
 
 export const FLIGHT = {
@@ -79,6 +85,12 @@ export const PALETTE = {
   forest: 0x356b35,
   rock: 0x8a7f74,
   snow: 0xf4f6f8,
+  // Patchwork fields: wheat, meadow, ploughed earth, young crop.
+  fieldWheat: 0xe3c15e,
+  fieldMeadow: 0xa8c95a,
+  fieldPlough: 0x96684a,
+  fieldCrop: 0x3f7d3a,
+  road: 0x6e6257,
   planeBody: 0xf2f0ea,
   planeTrim: 0xd94f30,
   ringNext: 0xffc93c,

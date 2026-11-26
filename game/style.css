@@ -74,6 +74,9 @@ body { font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; color: #eaf
 
 #minimap { width: 150px; height: 150px; border-radius: 8px; margin-top: 6px; border: 1px solid rgba(125,255,176,0.3); }
 
+#attitude { display: block; margin: 8px auto 0; width: 92px; height: 92px; }
+#hud-obj-arrow { display: inline-block; color: #ffc93c; font-size: 13px; }
+
 #hud-warn {
   position: absolute; top: 96px; left: 50%; transform: translateX(-50%);
   padding: 6px 14px; border-radius: 8px; background: rgba(90, 12, 8, 0.8);
@@ -115,6 +118,7 @@ body { font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; color: #eaf
   color: #eafff2; font-size: 15px; font-weight: 800; letter-spacing: 0.06em; text-align: left;
 }
 .menu-buttons button span { display: block; font-size: 11.5px; font-weight: 500; color: #9fd8b4; margin-top: 2px; }
+.menu-buttons button span.best { color: #ffc93c; font-weight: 700; letter-spacing: 0.08em; font-size: 10.5px; }
 .menu-buttons button:hover { background: rgba(30, 84, 62, 0.95); border-color: #ffc93c; }
 .menu-keys { margin-top: 18px; font-size: 12px; line-height: 1.7; color: #b9d9c6; }
 .menu-note { margin-top: 10px; font-size: 11.5px; color: #ffc93c; }

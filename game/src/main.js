@@ -8,10 +8,10 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 import { CAMERA, PALETTE, WORLD } from './config.js';
 import { initInput, readControls, takePressed } from './input.js';
-import { makeAircraftState, stepFlight, forwardOf } from './flight.js';
+import { makeAircraftState, stepFlight, forwardOf, headingDeg } from './flight.js';
 import { buildWorld, groundHeightAt } from './world.js';
-import { buildAircraft, animateAircraft } from './aircraft.js';
-import { makeMissionState, stepMission, objectiveVector, MISSION_TYPES } from './missions.js';
+import { buildAircraft, animateAircraft, updatePanel } from './aircraft.js';
+import { makeMissionState, stepMission, MISSION_TYPES, getBests } from './missions.js';
 import { updateHud } from './hud.js';
 import { initAudio, updateAudio, playEvent } from './audio.js';
 
@@ -25,7 +25,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.12;
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.Fog(0xcfe3ef, 1800, 5200);
+scene.fog = new THREE.Fog(0xf2d9b0, 1800, 5200);
 
 const camera = new THREE.PerspectiveCamera(CAMERA.chaseFov, 16 / 9, 0.5, 9000);
 
@@ -56,14 +56,32 @@ scene.add(sun);
 scene.add(sun.target);
 scene.add(new THREE.HemisphereLight(0xbfe0ff, 0x5a6b4a, 0.85));
 
-// Sun disc sprite so the light source reads in frame.
-const sunSprite = new THREE.Mesh(
-  new THREE.CircleGeometry(180, 24),
-  new THREE.MeshBasicMaterial({ color: 0xfff2cf, fog: false }),
-);
-sunSprite.position.set(-2600, 1650, -1300);
-sunSprite.lookAt(0, 0, 0);
-scene.add(sunSprite);
+// Sun disc + halo so the light source reads in frame. Sprites, so
+// the disc stays round from every angle.
+function glowTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 256;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(128, 128, 8, 128, 128, 128);
+  grad.addColorStop(0, 'rgba(255,236,180,0.85)');
+  grad.addColorStop(0.35, 'rgba(255,205,120,0.38)');
+  grad.addColorStop(1, 'rgba(255,190,100,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 256, 256);
+  return new THREE.CanvasTexture(c);
+}
+const sunGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+  map: glowTexture(), transparent: true, fog: false, depthWrite: false,
+}));
+sunGlow.scale.set(1500, 1500, 1);
+sunGlow.position.set(-2600, 1650, -1300);
+scene.add(sunGlow);
+const sunCore = new THREE.Sprite(new THREE.SpriteMaterial({
+  map: glowTexture(), transparent: true, fog: false, depthWrite: false, color: 0xfff6da,
+}));
+sunCore.scale.set(420, 420, 1);
+sunCore.position.copy(sunGlow.position);
+scene.add(sunCore);
 
 // Clouds: soft radial-gradient sprites scattered high.
 function cloudTexture() {
@@ -81,12 +99,12 @@ function cloudTexture() {
   return new THREE.CanvasTexture(c);
 }
 const cloudTex = cloudTexture();
-for (let i = 0; i < 26; i++) {
+for (let i = 0; i < 40; i++) {
   const mat = new THREE.SpriteMaterial({ map: cloudTex, transparent: true, opacity: 0.8, fog: false, depthWrite: false });
   const cloud = new THREE.Sprite(mat);
-  const w = 260 + Math.random() * 320;
+  const w = 260 + Math.random() * 420;
   cloud.scale.set(w, w * 0.42, 1);
-  cloud.position.set((Math.random() - 0.5) * 5200, 430 + Math.random() * 240, (Math.random() - 0.5) * 5200);
+  cloud.position.set((Math.random() - 0.5) * 5600, 400 + Math.random() * 320, (Math.random() - 0.5) * 5600);
   scene.add(cloud);
 }
 
@@ -116,13 +134,47 @@ function puffSmoke(pos, dark) {
   p.life = 1.1;
   p.vel.set((Math.random() - 0.5) * 2, 1.2, (Math.random() - 0.5) * 2);
 }
+
+// Gold sparks that burst outward when a ring is threaded.
+const sparkGeo = new THREE.SphereGeometry(0.35, 5, 4);
+const sparkPool = [];
+for (let i = 0; i < 120; i++) {
+  const m = new THREE.Mesh(sparkGeo, new THREE.MeshBasicMaterial({
+    color: 0xffc93c, transparent: true, opacity: 0,
+  }));
+  m.visible = false;
+  scene.add(m);
+  sparkPool.push({ mesh: m, life: 0, vel: new THREE.Vector3() });
+}
+let sparkIdx = 0;
+function burstSparks(pos) {
+  for (let i = 0; i < 26; i++) {
+    const p = sparkPool[sparkIdx++ % sparkPool.length];
+    p.mesh.position.copy(pos);
+    const a = Math.random() * Math.PI * 2;
+    const r = 6 + Math.random() * 10;
+    p.vel.set(Math.cos(a) * r, (Math.random() - 0.5) * 8, Math.sin(a) * r);
+    p.mesh.material.opacity = 0.95;
+    p.mesh.visible = true;
+    p.life = 0.9;
+  }
+}
+
 function stepParticles(dt) {
   for (const p of smokePool) {
     if (p.life <= 0) continue;
     p.life -= dt;
     p.mesh.position.addScaledVector(p.vel, dt);
-    p.mesh.scale.addScalar(dt * 1.1);
-    p.mesh.material.opacity = Math.max(0, p.life / 1.1) * 0.42;
+    p.mesh.scale.addScalar(dt * 0.7);
+    p.mesh.material.opacity = Math.max(0, p.life / 1.1) * 0.34;
+    if (p.life <= 0) p.mesh.visible = false;
+  }
+  for (const p of sparkPool) {
+    if (p.life <= 0) continue;
+    p.life -= dt;
+    p.vel.y -= 6 * dt;
+    p.mesh.position.addScaledVector(p.vel, dt);
+    p.mesh.material.opacity = Math.max(0, p.life / 0.9);
     if (p.life <= 0) p.mesh.visible = false;
   }
 }
@@ -141,7 +193,7 @@ let mode = 'menu';            // menu | fly | debrief
 let cameraMode = 'chase';     // chase | cockpit
 let missionIndex = 0;
 let simTime = 0;
-let crate = null;             // falling cargo crate mesh + velocity
+let crate = null;             // falling cargo crate {mesh, chute, vel, landed}
 const camPos = new THREE.Vector3(0, 30, 400);
 const camTarget = new THREE.Vector3();
 
@@ -153,15 +205,24 @@ function resetSortie(type) {
     r.mesh.material.opacity = 0.92;
   }
   world.rings.forEach((r, i) => r.mesh.material.color.setHex(i === 0 ? PALETTE.ringNext : PALETTE.ringIdle));
-  if (crate) { scene.remove(crate.mesh); crate = null; }
+  if (crate) { scene.remove(crate.mesh); scene.remove(crate.chute); crate = null; }
   mode = 'fly';
   document.getElementById('menu').style.display = 'none';
   document.getElementById('debrief').style.display = 'none';
   document.getElementById('hud').style.display = 'block';
 }
 
+function refreshMenuBests() {
+  const bests = getBests();
+  for (const type of MISSION_TYPES) {
+    const el = document.getElementById(`best-${type}`);
+    if (el) el.textContent = bests[type] > 0 ? `BEST ${bests[type]} PTS` : 'NO SCORE YET — SET ONE';
+  }
+}
+
 function showMenu() {
   mode = 'menu';
+  refreshMenuBests();
   document.getElementById('menu').style.display = 'flex';
   document.getElementById('hud').style.display = 'none';
   document.getElementById('debrief').style.display = 'none';
@@ -188,67 +249,78 @@ document.getElementById('btn-again').addEventListener('click', () => resetSortie
 document.getElementById('btn-menu').addEventListener('click', showMenu);
 
 // --- Screenshot staging ------------------------------------------------------
-// ?shot=cover|cockpit|rings|menu parks the plane in a composed frame
+// ?shot=cover|cockpit|landing|menu parks the plane in a composed frame
 // with the HUD lit, so headless captures are deterministic.
 const params = new URLSearchParams(location.search);
 const shot = params.get('shot');
 function stageShot(name) {
   initAudio();
-  if (name === 'menu') { showMenu(); return; }
-  resetSortie(name === 'rings' ? 'rings' : 'rings');
-  const ring = world.rings[0];
+  if (name === 'menu') {
+    // Scenic orbit backdrop: harbour, boats and the east village with
+    // the plane crossing the frame.
+    showMenu();
+    state.position.set(1650, 190, 320);
+    state.quaternion.setFromEuler(new THREE.Euler(-0.08, -1.15, 0.22, 'YXZ'));
+    state.speed = 55; state.throttle = 0.65;
+    return;
+  }
+  resetSortie('rings');
   if (name === 'cover') {
-    // Chase view: plane banked on the ring course, gold ring 6 dead
-    // ahead ~190 m out, the big NE hill and the sea behind it.
-    CAMERA.chaseDistance = 19;
-    state.position.set(934, 166, -1022);
-    state.quaternion.setFromEuler(new THREE.Euler(0.02, -2.26, -0.3, 'YXZ'));
+    // Chase view heading south over the fields: gold ring 8 ahead,
+    // the runway + tower ahead-left, south village beyond, sea on
+    // the horizon, hills to the right. (Euler y = -heading.)
+    CAMERA.chaseDistance = 16;
+    CAMERA.chaseHeight = 9;
+    state.position.set(330, 104, 120);
+    state.quaternion.setFromEuler(new THREE.Euler(0.05, -3.02, -0.3, 'YXZ'));
     state.speed = 58; state.throttle = 0.72; state.throttleTarget = 0.72;
     state.fuel = 78; state.hull = 92; state.gearDown = false; state.onGround = false;
     mission.phase = 'active'; mission.score = 3750; mission.timeLeft = 64;
-    mission.nextRing = 5; mission.ringsPassed = 5;
-    for (let i = 0; i < 5; i++) {
+    mission.nextRing = 7; mission.ringsPassed = 7; mission.combo = 3;
+    for (let i = 0; i < 7; i++) {
       world.rings[i].passed = true;
       world.rings[i].mesh.material.color.setHex(0x3ddc84);
       world.rings[i].mesh.material.opacity = 0.35;
     }
-    world.rings[5].mesh.material.color.setHex(PALETTE.ringNext);
-    mission.message = 'RING 6 OF 8 — FOLLOW THE GOLD RING'; mission.messageUntil = 1e9;
+    world.rings[7].mesh.material.color.setHex(PALETTE.ringNext);
+    mission.message = 'RING 8 OF 8 — FINAL RING, COMBO ×3 LIVE'; mission.messageUntil = 1e9;
     cameraMode = 'chase';
     // Park the chase camera already converged so the first frame is composed.
     const f = forwardOf(state);
     camPos.copy(state.position).add(f.multiplyScalar(-CAMERA.chaseDistance)).add(new THREE.Vector3(0, CAMERA.chaseHeight, 0));
   } else if (name === 'cockpit') {
-    state.position.set(-570, 155, -1087);
-    state.quaternion.setFromEuler(new THREE.Euler(0.01, -0.74, -0.12, 'YXZ'));
+    // Over the east village toward ring 7: lit panel, nose + prop in
+    // frame, village + water tower below, sea behind the hill.
+    state.position.set(1150, 155, -260);
+    state.quaternion.setFromEuler(new THREE.Euler(0.01, 2.2, -0.1, 'YXZ'));
     state.speed = 64; state.throttle = 0.8; state.throttleTarget = 0.8;
     state.fuel = 64; state.hull = 100; state.gearDown = false; state.onGround = false;
-    mission.phase = 'active'; mission.score = 1750; mission.timeLeft = 121;
-    mission.nextRing = 3; mission.ringsPassed = 3;
-    for (let i = 0; i < 3; i++) {
+    mission.phase = 'active'; mission.score = 2250; mission.timeLeft = 121;
+    mission.nextRing = 6; mission.ringsPassed = 6; mission.combo = 2;
+    for (let i = 0; i < 6; i++) {
       world.rings[i].passed = true;
       world.rings[i].mesh.material.color.setHex(0x3ddc84);
       world.rings[i].mesh.material.opacity = 0.35;
     }
-    world.rings[3].mesh.material.color.setHex(PALETTE.ringNext);
-    mission.message = 'RING 4 OF 8 — FOLLOW THE GOLD RING'; mission.messageUntil = 1e9;
+    world.rings[6].mesh.material.color.setHex(PALETTE.ringNext);
+    mission.message = 'RING 7 OF 8 — FOLLOW THE GOLD RING'; mission.messageUntil = 1e9;
     cameraMode = 'cockpit';
   } else if (name === 'landing') {
-    // Short final over the strip: gear down, runway filling the frame.
+    // Short final from the north: runway + PAPI lights filling the
+    // frame, south village + windmills beyond, sea on the horizon.
     resetSortie('landing');
-    CAMERA.chaseDistance = 20;
-    state.position.set(WORLD.runway.x + 4, world.runwayY + 27, WORLD.runway.z + 345);
-    state.quaternion.setFromEuler(new THREE.Euler(-0.06, 0, 0.02, 'YXZ'));
+    CAMERA.chaseDistance = 19;
+    state.position.set(WORLD.runway.x - 6, world.runwayY + 26, WORLD.runway.z - 330);
+    state.quaternion.setFromEuler(new THREE.Euler(-0.06, Math.PI, 0.02, 'YXZ'));
     state.speed = 34; state.throttle = 0.3; state.throttleTarget = 0.3;
     state.fuel = 41; state.hull = 100; state.gearDown = true; state.onGround = false;
-    state.verticalSpeed = -2.8;
+    state.verticalSpeed = -1.9;
     mission.phase = 'active'; mission.score = 0;
-    mission.message = 'FINAL — GEAR DOWN, 112 KM/H, SINK 1.9 M/S'; mission.messageUntil = 1e9;
+    mission.message = 'FINAL — GEAR DOWN, 122 KM/H, SINK 1.9 M/S · PAPI 2 RED 2 WHITE'; mission.messageUntil = 1e9;
     cameraMode = 'chase';
     const f2 = forwardOf(state);
     camPos.copy(state.position).add(f2.multiplyScalar(-CAMERA.chaseDistance)).add(new THREE.Vector3(0, CAMERA.chaseHeight, 0));
   }
-  void ring;
 }
 
 // --- Main loop ---------------------------------------------------------------
@@ -327,20 +399,43 @@ function frame(nowMs) {
       }
     }
 
-    // Cargo crate physics.
+    // Cargo crate physics: ballistic for a second, then the parachute
+    // opens and the crate sinks at a steady rate, drifting with the
+    // island breeze. The mission scores where it finally lands.
+    let crateInfo = null;
     if (crate) {
-      crate.vel.y -= 9.8 * dtReal;
-      crate.mesh.position.addScaledVector(crate.vel, dtReal);
-      const gy = groundHeightAt(crate.mesh.position.x, crate.mesh.position.z);
-      if (crate.mesh.position.y <= gy + 0.8) {
-        crate.mesh.position.y = gy + 0.8;
-        crate.vel.set(0, 0, 0);
+      if (!crate.landed) {
+        crate.age += dtReal;
+        if (crate.age > 1) {
+          crate.vel.y = Math.max(crate.vel.y, -4.5);
+          crate.vel.x += (WORLD.wind.x - crate.vel.x) * dtReal * 0.8;
+          crate.vel.z += (WORLD.wind.z - crate.vel.z) * dtReal * 0.8;
+          crate.chute.visible = true;
+        } else {
+          crate.vel.y -= 9.8 * dtReal;
+        }
+        crate.mesh.position.addScaledVector(crate.vel, dtReal);
+        crate.chute.position.copy(crate.mesh.position).y += 3.2;
+        const gy = groundHeightAt(crate.mesh.position.x, crate.mesh.position.z);
+        if (crate.mesh.position.y <= gy + 0.8) {
+          crate.mesh.position.y = gy + 0.8;
+          crate.landed = true;
+          crate.chute.visible = false;
+        }
       }
+      crateInfo = {
+        landed: crate.landed,
+        distToZone: crate.mesh.position.distanceTo(world.cargoZone),
+      };
     }
 
-    const events = stepMission(mission, state, world, dtReal, simTime, dropPressed);
+    const events = stepMission(mission, state, world, dtReal, simTime, dropPressed, crateInfo);
     for (const e of events) {
       playEvent(e);
+      if (e === 'ring') {
+        const passed = world.rings[mission.ringsPassed - 1];
+        if (passed) burstSparks(passed.position);
+      }
       if (e === 'cargo-drop') {
         const mesh = new THREE.Mesh(
           new THREE.BoxGeometry(1.6, 1.6, 1.6),
@@ -348,7 +443,16 @@ function frame(nowMs) {
         );
         mesh.position.copy(state.position).y -= 1.5;
         scene.add(mesh);
-        crate = { mesh, vel: forwardOf(state).multiplyScalar(state.speed * 0.7) };
+        const chute = new THREE.Mesh(
+          new THREE.ConeGeometry(3.4, 1.6, 10, 1, true),
+          new THREE.MeshLambertMaterial({ color: 0xff8c3a, side: THREE.DoubleSide }),
+        );
+        chute.visible = false;
+        scene.add(chute);
+        crate = {
+          mesh, chute, age: 0, landed: false,
+          vel: forwardOf(state).multiplyScalar(state.speed * 0.7),
+        };
       }
       if (e === 'complete' || e === 'failed') setTimeout(showDebrief, 2600);
     }
@@ -361,13 +465,21 @@ function frame(nowMs) {
     }
     updateHud(state, mission, world, groundHeightAt, simTime);
     updateAudio(state);
-  } else if (mode === 'menu') {
+  } else if (mode === 'menu' && !shot) {
     // Slow orbit over the island behind the menu.
     const t = simTime * 0.05;
     state.position.set(Math.sin(t) * 700, 210, Math.cos(t) * 700 + 300);
     state.quaternion.setFromEuler(new THREE.Euler(-0.12, t + Math.PI / 2, 0.18, 'YXZ'));
     state.speed = 55; state.throttle = 0.65;
   }
+
+  // Living world: lighthouse beam sweeps, windmills turn, boats bob.
+  if (world.animated.beam) world.animated.beam.rotation.y = simTime * 0.35;
+  for (const rotor of world.animated.rotors) rotor.rotation.z += dtReal * 0.9;
+  world.animated.boats.forEach((boat, i) => {
+    boat.position.y = 0.2 + Math.sin(simTime * 0.8 + i * 1.7) * 0.18;
+    boat.rotation.z = Math.sin(simTime * 0.6 + i) * 0.03;
+  });
 
   // Sync the visible plane + camera.
   aircraft.group.position.copy(state.position);
@@ -394,9 +506,13 @@ function updateCamera(dt) {
     camera.fov = CAMERA.cockpitFov;
     aircraft.group.visible = true;
     aircraft.canopy.visible = false;
+    aircraft.panelGroup.visible = true;
+    const euler = new THREE.Euler().setFromQuaternion(state.quaternion, 'YXZ');
+    updatePanel(aircraft, state, headingDeg(state), -euler.x, -euler.z);
   } else {
     aircraft.canopy.visible = true;
     aircraft.group.visible = true;
+    aircraft.panelGroup.visible = false;
     const back = fwd.clone().multiplyScalar(-CAMERA.chaseDistance);
     const desired = state.position.clone().add(back).add(new THREE.Vector3(0, CAMERA.chaseHeight, 0));
     camPos.lerp(desired, Math.min(1, dt * CAMERA.chaseLag));
