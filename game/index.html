@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sunwing Skies — island flight game</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<!-- ===================== HUD ===================== -->
+<div id="hud" style="display:none">
+  <div id="mission-banner"></div>
+
+  <div class="panel" id="panel-left">
+    <div class="label">AIRSPEED km/h</div>
+    <div class="value big" id="hud-speed">0</div>
+    <div class="tape"><div id="tape-speed" class="tape-inner"></div><div class="tape-marker"></div></div>
+    <div class="row"><span class="label">V/S m/s</span><span class="value" id="hud-vs">0.0</span></div>
+    <div class="row"><span class="label">LOAD</span><span class="value" id="hud-g">1.0 G</span></div>
+  </div>
+
+  <div class="panel" id="panel-right">
+    <div class="label">ALTITUDE m</div>
+    <div class="value big" id="hud-alt">0</div>
+    <div class="tape"><div id="tape-alt" class="tape-inner"></div><div class="tape-marker"></div></div>
+    <div class="row"><span class="label">AGL m</span><span class="value" id="hud-agl">0</span></div>
+    <div class="row"><span class="label">HEADING</span><span class="value" id="hud-hdg">000°</span></div>
+  </div>
+
+  <div id="compass"><div id="compass-strip"></div><div id="compass-needle"></div></div>
+
+  <div class="panel" id="panel-bottom-left">
+    <div class="row"><span class="label">THROTTLE</span></div>
+    <div class="bar"><div id="bar-throttle" class="bar-fill"></div></div>
+    <div class="row"><span class="label">FUEL</span><span class="value" id="hud-fuel">100%</span></div>
+    <div class="bar"><div id="bar-fuel" class="bar-fill"></div></div>
+    <div class="row"><span class="label">HULL</span><span class="value" id="hud-hull">100%</span></div>
+    <div class="bar"><div id="bar-hull" class="bar-fill"></div></div>
+    <div class="row chips">
+      <span class="chip ok" id="hud-gear">GEAR ▼</span>
+      <span class="chip" id="hud-flaps">ON GROUND</span>
+    </div>
+  </div>
+
+  <div class="panel" id="panel-bottom-right">
+    <div class="row"><span class="label">SCORE</span><span class="value" id="hud-score">0</span></div>
+    <div class="row"><span class="label">CLOCK</span><span class="value" id="hud-clock">0:00</span></div>
+    <canvas id="minimap" width="150" height="150"></canvas>
+    <div class="label centre">ISLAND CHART</div>
+  </div>
+
+  <div id="hud-warn" style="display:none"></div>
+  <div id="crosshair"></div>
+  <div id="controls-hint">W/S pitch · A/D roll · Q/E rudder · SHIFT/CTRL throttle · G gear · C camera · SPACE drop · R reset</div>
+</div>
+
+<!-- ===================== MENU ===================== -->
+<div id="menu">
+  <div class="menu-card">
+    <div class="game-title">SUNWING SKIES</div>
+    <div class="game-sub">Island bush flying — rings, cargo and greased landings</div>
+    <div class="menu-buttons">
+      <button data-mission="rings">① RING RUN<span>Thread 8 sky rings against the clock</span></button>
+      <button data-mission="cargo">② CARGO DROP<span>Deliver the crate to the orange zone</span></button>
+      <button data-mission="landing">③ LANDING CHALLENGE<span>Soft, slow, straight — or go around</span></button>
+    </div>
+    <div class="menu-keys">
+      <b>Fly:</b> W/S or ↑/↓ pitch · A/D or ←/→ roll · Q/E rudder · mouse steers when clicked<br>
+      <b>Engine:</b> SHIFT throttle up · CTRL throttle down · <b>G</b> gear · <b>C</b> camera · <b>SPACE</b> drop crate · <b>R</b> reset
+    </div>
+    <div class="menu-note">Watch the fuel gauge — the tank drains with throttle, and hard arrivals bend the airframe.</div>
+  </div>
+</div>
+
+<!-- ===================== DEBRIEF ===================== -->
+<div id="debrief" style="display:none">
+  <div class="menu-card">
+    <div class="game-title small" id="debrief-title">SORTIE COMPLETE</div>
+    <div class="game-sub" id="debrief-line"></div>
+    <div class="menu-buttons">
+      <button id="btn-again">FLY IT AGAIN</button>
+      <button id="btn-menu">BACK TO MENU</button>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
